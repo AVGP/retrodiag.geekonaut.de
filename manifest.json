@@ -1,0 +1,9 @@
+{
+  "name": "RETRO.DIAG — CRT Diagram Studio",
+  "short_name": "RETRO.DIAG",
+  "description": "Client-side retro CRT computer diagram studio for network topologies, VPN tunnels, system architectures, and flowcharts.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#040a09",
+  "theme_color": "#050e0c"
+}

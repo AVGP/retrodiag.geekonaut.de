@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Client-side retro CRT computer diagram studio for network topologies, VPN tunnels, system architectures, and flowcharts. Powered by WebAssembly CRT post-processing.">
+  <meta name="theme-color" content="#050e0c">
+  <title>RETRO.DIAG // CRT Diagram Studio</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#diagram-canvas">Skip to diagram canvas</a>
+
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <span class="brand-prompt" aria-hidden="true">&gt;_</span>
+      <span class="brand-name">RETRO.DIAG</span>
+      <span class="brand-tag">CRT STUDIO</span>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="Templates">
+      <label for="template-select" class="sr-only">Load Template</label>
+      <select id="template-select" class="select-input" title="Load a preset diagram template">
+        <optgroup label="Network &amp; System">
+          <option value="social-network">Centralised Social Network</option>
+          <option value="site-to-site-vpn">Site-to-Site VPN (Office A ↔ B)</option>
+          <option value="wireguard-mesh">WireGuard Mesh Network</option>
+          <option value="system-architecture">Microservices System Architecture</option>
+        </optgroup>
+        <optgroup label="General &amp; Tech Blog">
+          <option value="cicd-flowchart">CI/CD Deployment Flowchart</option>
+          <option value="state-machine">State Machine (Async Job / FSM)</option>
+          <option value="request-lifecycle">Browser-to-Edge Request Lifecycle</option>
+          <option value="packet-layout">Memory / Binary Packet Layout</option>
+          <option value="comparison-matrix">Architecture Comparison (A vs B)</option>
+        </optgroup>
+      </select>
+    </div>
+
+    <div class="toolbar-group tool-modes" role="radiogroup" aria-label="Editor tools">
+      <button type="button" class="tool-btn active" data-tool="select" aria-checked="true" title="Select & Move (V)">
+        Select
+      </button>
+      <button type="button" class="tool-btn" data-tool="tunnel" aria-checked="false" title="Draw Glowing Tunnel (T)">
+        Tunnel ==&gt;
+      </button>
+      <button type="button" class="tool-btn" data-tool="flow" aria-checked="false" title="Draw Flowchart Arrow (F)">
+        Flow --&gt;
+      </button>
+      <button type="button" class="tool-btn" data-tool="curve" aria-checked="false" title="Draw Curved Transition Arrow (C)">
+        Curve ~&gt;
+      </button>
+      <button type="button" class="tool-btn" data-tool="line" aria-checked="false" title="Draw Solid Line (L)">
+        Line ---
+      </button>
+      <button type="button" class="tool-btn" data-tool="wireless" aria-checked="false" title="Draw Wireless Arc (W)">
+        Wi-Fi ~~~
+      </button>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="History and code">
+      <button type="button" id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" id="btn-redo" class="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+      <button type="button" id="btn-dsl-toggle" class="btn-outline" aria-expanded="false" aria-controls="dsl-drawer">
+        &lt;/&gt; DSL
+      </button>
+    </div>
+
+    <div class="toolbar-group export-group" role="group" aria-label="Export actions">
+      <button type="button" id="btn-export-png" class="btn-primary" title="Export 2x High-Res PNG with WASM CRT Effects">
+        Export PNG
+      </button>
+      <button type="button" id="btn-export-svg" class="btn-outline" title="Export Vector SVG">SVG</button>
+      <button type="button" id="btn-export-json" class="btn-outline" title="Download JSON">JSON</button>
+      <button type="button" id="btn-import-json" class="btn-outline" title="Import JSON">Load</button>
+      <input type="file" id="file-import" accept=".json,application/json" hidden>
+      <button type="button" id="btn-share" class="btn-outline" title="Copy shareable link">Share</button>
+    </div>
+
+    <div class="perf-pill" id="wasm-status" title="CRT post-processing engine status" aria-live="polite">
+      <span class="dot"></span>
+      <span id="wasm-status-text">WASM: init...</span>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <!-- Left Palette -->
+    <aside class="panel panel-left" aria-label="Component Palette">
+      <div class="panel-header">
+        <h2>COMPONENTS</h2>
+        <button type="button" id="btn-clear" class="btn-tiny" title="Clear canvas to blank diagram">Blank</button>
+      </div>
+      <div class="palette-search">
+        <label for="palette-filter" class="sr-only">Filter components</label>
+        <input type="search" id="palette-filter" placeholder="Filter nodes..." autocomplete="off">
+      </div>
+      <div class="palette-section">
+        <h3>Zones / Subnets</h3>
+        <div class="palette-grid">
+          <button type="button" class="palette-item" data-add-zone="rect">□ Rect Zone</button>
+          <button type="button" class="palette-item" data-add-zone="iso">◇ Iso Subnet</button>
+        </div>
+      </div>
+      <div id="palette-list" class="palette-list"></div>
+    </aside>
+
+    <!-- Center Stage -->
+    <section class="stage-wrap" aria-label="Diagram Canvas">
+      <div class="stage-hint" id="stage-hint" aria-live="polite">
+        Click components to add • Drag to move • Double-click edge to add bend • Del to remove
+      </div>
+      <div class="canvas-container" id="canvas-container">
+        <canvas id="diagram-canvas" width="1200" height="860" tabindex="0" aria-label="Interactive retro CRT diagram canvas"></canvas>
+      </div>
+
+      <!-- Collapsible DSL Code Drawer -->
+      <section class="dsl-drawer hidden" id="dsl-drawer" aria-label="RetroDiagram DSL Code Editor">
+        <div class="dsl-header">
+          <span>RETRODIAGRAM DSL (Bidirectional)</span>
+          <div class="dsl-actions">
+            <span id="dsl-errors" class="dsl-errors" role="status"></span>
+            <button type="button" id="btn-dsl-apply" class="btn-primary btn-sm">Apply DSL</button>
+            <button type="button" id="btn-dsl-close" class="btn-tiny">Close</button>
+          </div>
+        </div>
+        <label for="dsl-textarea" class="sr-only">Diagram DSL Source</label>
+        <textarea id="dsl-textarea" spellcheck="false" rows="8"></textarea>
+      </section>
+    </section>
+
+    <!-- Right Inspector -->
+    <aside class="panel panel-right" aria-label="Inspector and CRT Settings">
+      <div class="panel-header">
+        <h2 id="inspector-title">DIAGRAM &amp; CRT FX</h2>
+      </div>
+      <div id="inspector-body" class="inspector-body"></div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
